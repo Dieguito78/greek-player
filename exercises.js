@@ -1,5 +1,5 @@
 const TYPES = ['new', 'choose', 'match', 'build', 'gap', 'say'];
-const STRESS = ['εγώ', 'εσείς']; // “I” and “you”: always allowed, so never offered as a wrong answer
+const STRESS = ['εγώ', 'εσείς', 'αυτός', 'αυτή']; // “I”, “you”, “he”, “she”: allowed even when they can be left out
 const text = value => typeof value === 'string' && value !== '';
 const isObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -86,7 +86,9 @@ export function greekChoices(unit, lesson, items, right, random = Math.random) {
 }
 
 const otherWords = (unit, lesson, sentence, random, most = 2) => {
-  const own = [...wordsOf(sentence), ...STRESS];
+  const words = wordsOf(sentence);
+  // So they're only wrong answers when the sentence already has one.
+  const own = words.some(word => STRESS.includes(word)) ? words : [...words, ...STRESS];
   const all = new Set(taught(unit, lesson).flatMap(phrase => wordsOf(phrase.el)));
   return shuffle([...all].filter(word => !own.includes(word)), random).slice(0, most);
 };

@@ -73,6 +73,9 @@ same(choices(unit, 1, 'c').length, 3);
 same(choices(unit, 1, 'c').includes('cat and dog'), true);
 same(tiles(unit, 0, 'Μια γάτα;').sort(), ['γάτα', 'μια', 'ένας', 'σκύλος'].sort());
 same(gapWords(unit, 0, { id: 'a', word: 'γάτα' }).sort(), ['γάτα', 'ένας', 'σκύλος'].sort());
+const people = { phrases: { a: { el: 'Αυτός είναι' }, b: { el: 'Αυτή είναι' }, c: { el: 'Είναι' } }, lessons: [{ steps: [{ ids: ['a', 'b', 'c'] }] }] };
+same(tiles(people, 0, 'Είναι'), ['είναι']); // “he is” can be written with or without αυτός
+same(tiles(people, 0, 'Αυτός είναι').sort(), ['αυτός', 'αυτή', 'είναι'].sort());
 const line = { el: 'Μια γάτα', en: 'A cat' };
 const mission = { title: 'x', scene: 'x', turns: [{ ...line, waiter: line, task: 'x', also: ['γάτα'] }] };
 same(parseUnit(JSON.stringify({ ...unit, mission })).mission, mission);
