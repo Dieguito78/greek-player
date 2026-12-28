@@ -1,10 +1,9 @@
-import { parseUnit, choices, greekChoices, tiles, gapWords, talkMode, isRight, wordsOf, shuffle,
+import { parseUnit, parseProgress, choices, greekChoices, tiles, gapWords, talkMode, isRight, wordsOf, shuffle,
   remember, missedWords, strength, weakSpots, streak, lastDays } from './exercises.js';
 import { nextReview } from './tracks.js';
-import { withStore } from './store.js';
+import { withStore, handOver } from './store.js';
 
 const KEY = 'greek-learn';
-const FILE = 'greek-unit-1-cafe.json';
 const $ = id => document.getElementById(id);
 const today = () => new Date().toLocaleDateString('sv'); // sv gives YYYY-MM-DD
 const withUnits = (mode, action) => withStore(KEY, 'units', mode, action);
@@ -52,7 +51,7 @@ function play(phrase, speed = 1, then = () => {}) {
   const over = () => { if (mine === turn) then(); };
   player.onended = over;
   if (phrase.audio) {
-    player.src = link(phrase, () => toBlob(phrase.audio));
+    player.src = link(phrase, () => typeof phrase.audio === 'string' ? toBlob(phrase.audio) : phrase.audio);
     player.defaultPlaybackRate = player.playbackRate = speed;
     player.play().catch(() => { /* the Listen button is there */ });
   } else if (greekVoice()) {
@@ -129,6 +128,8 @@ function greekButton(unit, sentence) {
 const lessonKey = (unit, index) => `${unit.id}/${index}`;
 const talkKey = (unit, index) => `${unit.id}/t${index}`;
 const missionKey = unit => `${unit.id}/m`;
+// Unit 1's file was made when a waiter was the only one to talk to.
+const person = ({ who = 'waiter', icon = '☕', win = 'You ordered in Greek!' }) => ({ who, icon, win });
 // The teacher's own recording of a sentence, if there is one.
 const spoken = (unit, line) => Object.values(unit.phrases).find(({ el }) => el === line.el) ?? line;
 
@@ -195,8 +196,8 @@ const path = unit => [
     { key: lessonKey(unit, index), icon: index + 1, title: `Practice: ${title}`,
       amount: count(steps.length, 'exercise'), steps: () => fromLesson(unit, index) },
   ]),
-  ...(unit.mission ? [{ key: missionKey(unit), icon: '☕', title: `Conversation: ${unit.mission.title}`,
-    amount: 'talk to the waiter', steps: () => fromMission(unit) }] : []),
+  ...(unit.mission ? [{ key: missionKey(unit), icon: person(unit.mission).icon, title: `Conversation: ${unit.mission.title}`,
+    amount: `talk to the ${person(unit.mission).who}`, steps: () => fromMission(unit) }] : []),
 ];
 
 function dailyPlan() {
@@ -260,14 +261,15 @@ function showHome() {
         next: `Start · ${amount}`, locked: 'Finish the one above first',
       }[state] })));
   };
-  $('path').replaceChildren(...units.flatMap(unit => [
-    make('h2', { textContent: unit.title }),
-    ...(unit.mission ? [] : [make('p', { className: 'note',
-      textContent: `New: a conversation with a waiter. Tap “Add lesson file” and choose ${FILE}.` })]),
-    ...path(unit).map(row),
-  ]));
+  const isDone = ({ key }) => progress.done.includes(key);
+  const current = units.find(unit => !path(unit).every(isDone)) ?? units.at(-1);
+  $('path').replaceChildren(...units.map(unit => {
+    const all = path(unit);
+    return make('details', { open: unit === current },
+      make('summary', {}, unit.title, make('small', { textContent: `${all.filter(isDone).length} of ${all.length} finished` })), ...all.map(row));
+  }));
   if (!units.length) $('path').append(make('p', { className: 'note',
-    textContent: `Welcome! Tap “Add lesson file”, then choose ${FILE} in the Greek folder in iCloud Drive.` }));
+    textContent: 'Welcome! Tap “Add lesson files”, then choose the greek-unit files in the Greek folder in iCloud Drive.' }));
 }
 $('sounds').onchange = event => { progress.sounds = event.target.checked; save(); };
 
@@ -285,6 +287,7 @@ function whenBack(due) {
 
 function showReport() {
   show('report');
+  $('backup-status').textContent = '';
   const words = [...new Set(units.flatMap(unit => Object.keys(unit.words)))];
   const groups = { strong: [], learning: [], new: [] };
   for (const word of words) groups[strength(progress.words[word])].push(word);
@@ -347,30 +350,53 @@ $('close-report').onclick = showHome;
 // ---- Adding a lesson file ----
 
 $('file').onchange = async event => {
-  const [file] = event.target.files;
-  if (!file) return;
-  $('status').textContent = 'Adding the lessons…';
-  let message;
-  try {
-    const source = await file.text();
-    let unit;
+  const files = [...event.target.files], messages = [];
+  if (!files.length) return;
+  for (const file of files) {
+    $('status').textContent = `Adding ${file.name}…`;
     try {
-      unit = parseUnit(source);
-      for (const talk of unit.talks) talk.audio = toBlob(talk.audio); // much lighter to open than text
-    } catch { throw new Error(`That isn’t a lesson file. Choose ${FILE}.`); }
-    await withUnits('readwrite', store => store.put(unit, unit.id));
-    navigator.storage?.persist?.();
-    await readUnits();
-    message = `Added ${unit.title}.`;
-  } catch (error) { message = error.name === 'QuotaExceededError' ? 'Your phone is out of space.' : error.message; }
+      const source = await file.text();
+      let unit;
+      try {
+        unit = parseUnit(source);
+        // Sounds are much lighter to open than text.
+        for (const owner of [...unit.talks, ...Object.values(unit.phrases)]) if (owner.audio) owner.audio = toBlob(owner.audio);
+      } catch { throw new Error(`${file.name} isn’t a lesson file. Choose the greek-unit files.`); }
+      await withUnits('readwrite', store => store.put(unit, unit.id));
+      messages.push(`Added ${unit.title}.`);
+    } catch (error) { messages.push(error.name === 'QuotaExceededError' ? `No space left on your phone for ${file.name}.` : error.message); }
+  }
+  navigator.storage?.persist?.();
   event.target.value = '';
+  try { await readUnits(); } catch (error) { messages.push(error.message); }
   showHome();
-  $('status').textContent = message;
+  $('status').textContent = messages.join(' ');
 };
 async function readUnits() {
   // Older files have no talks, topics or mission.
-  units = (await withUnits('readonly', store => store.getAll())).map(unit => ({ talks: [], topics: [], mission: null, ...unit }));
+  units = (await withUnits('readonly', store => store.getAll())).map(unit => ({ talks: [], topics: [], mission: null, ...unit }))
+    .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })); // 2 before 10
 }
+
+// ---- Back up and restore ----
+
+$('backup').onclick = async () => {
+  try { await handOver(`greek-progress-${today()}.json`, { app: 'greek-player', kind: 'progress', version: 1, progress }); }
+  catch (error) { $('backup-status').textContent = `Could not save a backup: ${error.message}`; }
+};
+$('restore').onchange = async event => {
+  const [file] = event.target.files;
+  if (!file) return;
+  let backup;
+  try { backup = parseProgress(await file.text()); }
+  catch { $('backup-status').textContent = 'That file isn’t a progress backup. Nothing was changed.'; return; }
+  finally { event.target.value = ''; }
+  if (!confirm(`Replace the progress on this phone with this backup (${count(backup.done.length, 'lesson')} finished)?`)) return;
+  progress = { ...progress, ...backup, plan: { day: '', done: [] } };
+  save();
+  showReport();
+  $('backup-status').textContent = 'Your progress is back.';
+};
 
 // ---- Doing a lesson ----
 
@@ -532,14 +558,14 @@ const ANSWER = {
 // The conversation so far, and what to say next.
 const bubble = (unit, line, who) => make('div', { className: `bubble ${who}` }, greek(unit, line.el, ''));
 function scene({ unit, index, phrase }) {
-  const waiter = spoken(unit, phrase.waiter), { turns, scene: setting } = unit.mission;
+  const waiter = spoken(unit, phrase.waiter), { turns, scene: setting } = unit.mission, { who, icon } = person(unit.mission);
   const said = bubble(unit, phrase.waiter, 'waiter'), before = index && lesson.key ? turns[index - 1] : null;
   said.hidden = hasSound(waiter);
   const reveal = make('button', { textContent: 'Show text', hidden: !said.hidden,
     onclick: () => { said.append(make('p', { textContent: phrase.waiter.en })); said.hidden = false; reveal.hidden = true; } });
   const sounds = soundButtons(waiter);
   sounds.append(reveal); // one row, so the words fit on the screen
-  return ['☕ The waiter speaks', ...(before ? [bubble(unit, before, 'you')] : [make('p', { className: 'dim', textContent: setting })]),
+  return [`${icon} The ${who} speaks`, ...(before ? [bubble(unit, before, 'you')] : [make('p', { className: 'dim', textContent: setting })]),
     sounds, said,
     make('p', { className: 'english', textContent: phrase.task }),
     make('p', { className: 'dim', textContent: 'Say it aloud first, then build what you said.' })];
@@ -646,7 +672,7 @@ function finish() {
   const sentences = [...new Map([...missed.values()].map(now => [now.phrase.el, now])).values()];
   const following = part && nextPart();
   const lines = unit?.mission.turns.flatMap(turn => [[turn.waiter, 'waiter'], [turn, 'you']]);
-  body(unit ? (passed ? 'You ordered in Greek!' : 'Almost! Try it once more.') : key ? 'Lesson finished!' : 'Practice finished!',
+  body(unit ? (passed ? person(unit.mission).win : 'Almost! Try it once more.') : key ? 'Lesson finished!' : 'Practice finished!',
     make('p', { className: 'greek', textContent: `${right} of ${asked} right first time` }),
     ...(sentences.length ? [
       make('p', { textContent: 'These need more practice. They come back tomorrow:' }),

@@ -32,6 +32,7 @@ export function parseUnit(source) {
   const topicOk = topic => text(topic?.name) && text(topic.tip) && Array.isArray(topic.words) && topic.words.every(text);
   const turnOk = turn => phraseOk(turn) && phraseOk(turn.waiter) && text(turn.task) && Array.isArray(turn.also) && turn.also.every(text);
   const missionOk = mission => text(mission?.title) && text(mission.scene)
+    && [mission.who, mission.icon, mission.win].every(value => value === undefined || text(value))
     && Array.isArray(mission.turns) && mission.turns.length && mission.turns.every(turnOk);
   const { talks = [], topics = [], mission = null } = unit ?? {};
   if (unit?.app !== 'greek-player' || unit.kind !== 'unit' || unit.version !== 1 || !text(unit.id) || !text(unit.title)
@@ -42,6 +43,19 @@ export function parseUnit(source) {
     || (mission !== null && !missionOk(mission)))
     throw new Error('Not a Greek unit file');
   return { ...unit, talks, topics, mission };
+}
+
+export function parseProgress(source) {
+  const data = JSON.parse(source);
+  const { done, scores, days, review, words, skills } = data?.progress ?? {};
+  const each = (object, ok) => isObject(object) && Object.values(object).every(ok);
+  const results = list => Array.isArray(list) && list.every(result => result === 0 || result === 1);
+  if (data?.app !== 'greek-player' || data.kind !== 'progress' || data.version !== 1
+    || !Array.isArray(done) || !done.every(text) || !each(scores, Number.isFinite) || !each(days, Number.isFinite)
+    || !each(review, entry => [0, 1, 2].includes(entry?.step) && /^\d{4}-\d\d-\d\d$/.test(entry.due))
+    || !each(words, results) || !each(skills, results))
+    throw new Error('Not a Greek progress backup');
+  return { done, scores, days, review, words, skills };
 }
 
 // ---- Answers to choose from ----

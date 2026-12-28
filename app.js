@@ -1,5 +1,5 @@
 import { parseTrack, describe, parseBackup, parseLesson, nextReview } from './tracks.js';
-import { withStore } from './store.js';
+import { withStore, handOver } from './store.js';
 
 const KEY = 'greek-player';
 const LESSONS_KEY = 'greek-player-lessons';
@@ -374,18 +374,8 @@ $('files').onchange = async event => {
 // ---- Back up and restore ----
 
 $('backup').onclick = async () => {
-  const name = `greek-progress-${today()}.json`;
-  const file = new File([JSON.stringify(progress)], name, { type: 'application/json' });
-  if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); }
-    catch (error) { if (error.name !== 'AbortError') say(`Could not back up: ${error.message}`); }
-    return;
-  }
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  try { await handOver(`greek-progress-${today()}.json`, progress); }
+  catch (error) { say(`Could not back up: ${error.message}`); }
 };
 
 $('restore').onchange = async event => {

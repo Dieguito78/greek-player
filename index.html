@@ -33,7 +33,9 @@
   .stats p { background: var(--soft); border-radius: 16px; padding: .75rem 1rem; }
   .stats b { display: block; font-size: 1.4rem; }
   #path { display: grid; gap: .75rem; }
-  #path h2 { font-size: 1.15rem; margin-top: .5rem; }
+  #path details[open] { display: grid; gap: .75rem; }
+  #path summary { font-size: 1.15rem; font-weight: 700; padding: .6rem 0; cursor: pointer; }
+  #path .lesson { margin-top: .75rem; }
   .lesson { width: 100%; display: flex; align-items: center; gap: 1rem; text-align: left; }
   .lesson i { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-style: normal;
     font-size: 1.2rem; background: var(--soft); color: var(--ink); }
@@ -118,15 +120,20 @@
   <button id="open-report" hidden>My progress</button>
   <div id="path"></div>
   <p id="status" role="status"></p>
-  <label class="button">Add lesson file<input id="file" type="file"></label>
+  <label class="button">Add lesson files<input id="file" type="file" multiple></label>
   <label class="check"><input id="sounds" type="checkbox"> Show how Greek words sound</label>
   <p><a href="player.html">Listen to the full CDs</a></p>
-  <p class="dim">Version 6</p>
+  <p class="dim">Version 7</p>
 </main>
 <main id="report" hidden>
   <button id="close-report">← Back to lessons</button>
   <h1>My progress</h1>
   <div id="report-body"></div>
+  <h2>Backup</h2>
+  <p class="dim">Your progress is only on this phone. Save a copy to iCloud Drive now and then.</p>
+  <button id="backup">Save a backup</button>
+  <label class="button">Restore a backup<input id="restore" type="file"></label>
+  <p id="backup-status" role="status"></p>
 </main>
 <main id="lesson" hidden>
   <div id="top">

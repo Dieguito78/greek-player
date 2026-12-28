@@ -16,3 +16,18 @@ export async function withStore(database, name, mode, action) {
     });
   } finally { db.close(); }
 }
+
+// Gives the user a file to keep: the share sheet on a phone, a download elsewhere.
+export async function handOver(name, data) {
+  const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); }
+    catch (error) { if (error.name !== 'AbortError') throw error; }
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}

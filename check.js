@@ -1,6 +1,6 @@
 // Run from the browser console on the app's page: await import('./check.js')
 import { parseTrack, describe, parseBackup, parseLesson, nextReview } from './tracks.js';
-import { parseUnit, choices, greekChoices, tiles, gapWords, wordsOf, streak, talkMode, isRight, missedWords, strength, weakSpots, lastDays, remember } from './exercises.js';
+import { parseUnit, parseProgress, choices, greekChoices, tiles, gapWords, wordsOf, streak, talkMode, isRight, missedWords, strength, weakSpots, lastDays, remember } from './exercises.js';
 
 function same(actual, expected) {
   const [a, e] = [actual, expected].map(value => JSON.stringify(value));
@@ -76,7 +76,7 @@ same(gapWords(unit, 0, { id: 'a', word: 'γάτα' }).sort(), ['γάτα', 'έν
 const line = { el: 'Μια γάτα', en: 'A cat' };
 const mission = { title: 'x', scene: 'x', turns: [{ ...line, waiter: line, task: 'x', also: ['γάτα'] }] };
 same(parseUnit(JSON.stringify({ ...unit, mission })).mission, mission);
-for (const bad of [{}, { ...mission, turns: [] }, { ...mission, turns: [{ ...mission.turns[0], waiter: null }] }, { ...mission, turns: [{ ...mission.turns[0], also: 'γάτα' }] }])
+for (const bad of [{}, { ...mission, turns: [] }, { ...mission, who: 5 }, { ...mission, turns: [{ ...mission.turns[0], waiter: null }] }, { ...mission, turns: [{ ...mission.turns[0], also: 'γάτα' }] }])
   refuses(parseUnit, JSON.stringify({ ...unit, mission: bad }));
 const cat = { el: 'Μια γάτα, παρακαλώ.', also: ['Γάτα'] };
 same([['μια', 'γάτα', 'παρακαλώ'], ['παρακαλώ', 'μια', 'γάτα'], ['γάτα'], ['γάτα', 'παρακαλώ']].map(given => isRight(given, cat)), [true, true, true, true]);
@@ -97,5 +97,12 @@ same(lastDays('2027-01-01', 3), ['2026-12-30', '2026-12-31', '2027-01-01']);
 same(streak({}, '2027-01-01'), 0);
 same(streak({ '2026-12-31': 5, '2026-12-30': 5, '2026-12-28': 5 }, '2027-01-01'), 2);
 same(streak({ '2027-01-01': 1, '2026-12-31': 5 }, '2027-01-01'), 2);
+
+const saved = { done: ['1/0'], scores: { '1/0': 80 }, days: { '2026-12-31': 2.5 }, review: { '1/0/3': { step: 0, due: '2027-01-01' } }, words: { 'και': [1, 0] }, skills: { build: [1] } };
+const backup = progress => JSON.stringify({ app: 'greek-player', kind: 'progress', version: 1, progress });
+same(parseProgress(backup({ ...saved, extra: 1 })), saved);
+for (const bad of [{ done: 'x' }, { done: [1] }, { scores: { a: 'x' } }, { days: null }, { review: { a: { step: 5, due: '2027-01-01' } } }, { review: { a: null } }, { words: { a: [2] } }, { skills: [] }])
+  refuses(parseProgress, backup({ ...saved, ...bad }));
+for (const text of ['', 'null', '[]', JSON.stringify(good)]) refuses(parseProgress, text);
 
 export default 'All checks passed';
