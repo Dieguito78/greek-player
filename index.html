@@ -17,7 +17,8 @@
             padding: calc(.75rem + env(safe-area-inset-top)) 0 .75rem; }
   h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
   h2 { font-size: 1.1rem; margin: 1.5rem 0 .25rem; }
-  audio { width: 100%; }
+  audio { width: 100%; height: 40px; margin-top: .5rem; }
+  [hidden] { display: none; }
   button, .file { font: inherit; box-sizing: border-box; min-height: 48px; padding: .5rem 1rem; border-radius: 12px;
                   border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
   .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
@@ -29,7 +30,7 @@
   #step { font-size: 1rem; color: var(--blue); font-weight: 600; }
   #english { font-size: 1.25rem; }
   #greek { font-size: 1.4rem; font-weight: 600; }
-  #review { width: 100%; font-weight: 600; border-color: var(--blue); }
+  .exercise { width: 100%; margin-bottom: .5rem; font-weight: 600; border-color: var(--blue); }
   #toggle { background: #0d5eaf; color: #fff; border-color: #0d5eaf; }
   button:disabled, .file:has(:disabled) { opacity: .5; }
   :focus-visible, .file:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -48,7 +49,6 @@
 <body>
 <section id="player" aria-label="Player">
   <h1 id="now">Greek</h1>
-  <audio id="audio" controls></audio>
   <div id="card" aria-live="polite" hidden>
     <p id="step"></p>
     <p id="english"></p>
@@ -58,17 +58,21 @@
     <button id="back" disabled>Back 10 s</button>
     <button id="toggle" disabled>Play</button>
   </div>
+  <div class="row"><button id="skip" hidden>Go to next question</button></div>
+  <audio id="audio" controls></audio>
 </section>
 <main>
   <p id="status" role="status"></p>
-  <button id="review" hidden></button>
+  <button id="practise" class="exercise" hidden></button>
+  <button id="review" class="exercise" hidden></button>
   <p id="count"></p>
   <div id="tracks"></div>
   <div class="row">
-    <label class="file">Add files<input id="files" type="file" accept="audio/*,.mp3,application/json,.json" multiple></label>
+    <label class="file">Add files<input id="files" type="file" multiple></label>
     <button id="backup">Back up</button>
     <label class="file">Restore<input id="restore" type="file" accept="application/json,.json"></label>
   </div>
+  <p>Version 3</p>
 </main>
 <script type="module" src="app.js"></script>
 </body>

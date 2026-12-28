@@ -115,6 +115,8 @@ function refresh() {
   $('count').textContent = ids.length
     ? `${finished} of ${ids.length} finished`
     : 'Tap “Add files”, then choose your MP3s and the lesson file from iCloud Drive.';
+  $('practise').hidden = !queue && !items.length;
+  $('practise').textContent = queue ? 'Stop' : `Practise these ${items.length} questions, no lecture`;
   const due = dueReviews().length;
   $('review').hidden = !due || queue !== null;
   $('review').textContent = `Review ${due} missed ${due === 1 ? 'question' : 'questions'}`;
@@ -185,7 +187,7 @@ async function openPlace() {
 let items = [], index = 0, phase = 'listen';
 let target = null; // where the app itself last moved to, to tell that apart from you moving the slider
 let moving = false;
-let queue = null; // questions left in a review, or null outside one
+let queue = null; // questions left in a review or practice, or null outside one
 
 function findQuestion(time) {
   phase = 'listen';
@@ -201,15 +203,22 @@ function jump(time) {
 function render() {
   const item = items[index];
   const waiting = phase === 'ask' || phase === 'mark';
-  $('card').hidden = !item;
-  if (item) {
+  $('card').hidden = !current;
+  $('skip').hidden = !item || phase !== 'listen' || queue !== null;
+  if (!item) {
+    $('step').textContent = items.length ? 'No more questions in this track' : 'No exercises here yet';
+    $('english').textContent = items.length || Object.keys(lessons).length ? ''
+      : 'The lesson file is missing. Tap “Add files” and choose greek-cd1-lesson.json, in the Greek Foundation CD1 folder in iCloud Drive.';
+    $('greek').textContent = '';
+  } else {
     $('step').textContent = {
-      listen: `Listen · question ${index + 1} of ${items.length}`,
+      listen: queue ? `Listen to the question · ${queue.length} more after this` : `Question ${index + 1} of ${items.length} is coming up`,
       ask: 'Your turn: say it aloud in Greek',
       answer: 'Listen and compare',
       mark: 'Did you say it right?',
     }[phase];
-    $('english').textContent = phase === 'listen' ? '' : item.en;
+    $('english').textContent = phase === 'listen' && !queue
+      ? 'The teacher explains, then asks you. The sound stops by itself so you can answer.' : item.en;
     $('greek').textContent = phase === 'answer' || phase === 'mark' ? item.el : '';
   }
   $('back').textContent = { ask: 'Repeat question', mark: 'Missed it' }[phase] ?? 'Back 10 s';
@@ -220,8 +229,8 @@ function render() {
 function mark(gotIt) {
   const id = `${current}/${items[index].key}`;
   const entry = progress.review[id];
-  // In a lesson only misses are noted. In a review, a right answer comes back later or is done.
-  if (!gotIt || queue) {
+  // Misses are always noted. A right answer only counts when a missed question was due again.
+  if (!gotIt || (queue && entry?.due <= today())) {
     const again = nextReview(entry?.step ?? 0, gotIt, today());
     if (again) progress.review[id] = again; else delete progress.review[id];
     saveProgress();
@@ -243,7 +252,7 @@ async function nextInReview() {
       queue = null;
       await openPlace();
       refresh();
-      return say('Review finished.');
+      return say('Practice finished.');
     }
     const [track, key] = id.split('/');
     const { ask } = lessons[track].find(item => item.key === Number(key));
@@ -252,12 +261,27 @@ async function nextInReview() {
     await audio.play();
   } catch (error) { problem(error); }
 }
-$('review').onclick = () => {
+function practise(questions) {
   savePlace();
-  queue = dueReviews();
+  queue = questions;
   refresh();
   say('');
   nextInReview();
+}
+$('review').onclick = () => practise(dueReviews());
+$('practise').onclick = () => {
+  if (!queue) return practise(items.map(item => `${current}/${item.key}`));
+  audio.pause();
+  queue = [];
+  nextInReview();
+};
+$('skip').onclick = () => {
+  // Already hearing this question? Then go to the one after it.
+  const item = audio.currentTime < items[index].ask - .5 ? items[index] : items[index + 1];
+  if (!item) return say('That was the last question in this track.');
+  findQuestion(item.ask);
+  jump(item.ask);
+  audio.play().catch(problem);
 };
 
 const skip = seconds => { audio.currentTime = Math.min(audio.duration || 0, Math.max(0, audio.currentTime + seconds)); };
