@@ -23,6 +23,13 @@
   .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
   .row > * { flex: 1; text-align: center; }
   #player button { min-height: 68px; font-weight: 600; }
+  #card { min-height: 9.5rem; margin-top: .5rem; padding: .75rem 1rem; border: 2px solid var(--line); border-radius: 12px; }
+  #card.waiting { border-color: var(--blue); }
+  #card p { margin: 0 0 .4rem; }
+  #step { font-size: 1rem; color: var(--blue); font-weight: 600; }
+  #english { font-size: 1.25rem; }
+  #greek { font-size: 1.4rem; font-weight: 600; }
+  #review { width: 100%; font-weight: 600; border-color: var(--blue); }
   #toggle { background: #0d5eaf; color: #fff; border-color: #0d5eaf; }
   button:disabled, .file:has(:disabled) { opacity: .5; }
   :focus-visible, .file:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -42,6 +49,11 @@
 <section id="player" aria-label="Player">
   <h1 id="now">Greek</h1>
   <audio id="audio" controls></audio>
+  <div id="card" aria-live="polite" hidden>
+    <p id="step"></p>
+    <p id="english"></p>
+    <p id="greek" lang="el"></p>
+  </div>
   <div class="row">
     <button id="back" disabled>Back 10 s</button>
     <button id="toggle" disabled>Play</button>
@@ -49,10 +61,11 @@
 </section>
 <main>
   <p id="status" role="status"></p>
+  <button id="review" hidden></button>
   <p id="count"></p>
   <div id="tracks"></div>
   <div class="row">
-    <label class="file">Add recordings<input id="files" type="file" accept="audio/*,.mp3" multiple></label>
+    <label class="file">Add files<input id="files" type="file" accept="audio/*,.mp3,application/json,.json" multiple></label>
     <button id="backup">Back up</button>
     <label class="file">Restore<input id="restore" type="file" accept="application/json,.json"></label>
   </div>

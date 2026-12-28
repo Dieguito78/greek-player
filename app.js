@@ -1,10 +1,12 @@
-import { parseTrack, describe, parseBackup } from './tracks.js';
+import { parseTrack, describe, parseBackup, parseLesson, nextReview } from './tracks.js';
 
 const KEY = 'greek-player';
+const LESSONS_KEY = 'greek-player-lessons';
 const $ = id => document.getElementById(id);
 const audio = $('audio');
 const say = text => { $('status').textContent = text; };
 const label = id => { const { course, cd, track } = describe(id); return `${course} · CD ${cd} · Track ${track}`; };
+const today = () => new Date().toLocaleDateString('sv'); // sv gives YYYY-MM-DD
 
 // ---- Recordings (IndexedDB) ----
 
@@ -29,9 +31,12 @@ async function withTracks(mode, action) {
 const savedIds = () => withTracks('readonly', store => store.getAllKeys());
 const readTrack = async id => ({ id, blob: await withTracks('readonly', store => store.get(id)) });
 
-// ---- Progress (localStorage, same format as a backup) ----
+// ---- Lessons and progress (localStorage) ----
 
-let progress = { app: KEY, version: 1, finished: [], place: null };
+let lessons = {};
+try { lessons = JSON.parse(localStorage.getItem(LESSONS_KEY)) ?? {}; } catch { /* add the lesson file again */ }
+
+let progress = { app: KEY, version: 1, finished: [], place: null, review: {} };
 try { progress = parseBackup(localStorage.getItem(KEY)); } catch { /* first visit */ }
 
 function saveProgress() {
@@ -39,8 +44,10 @@ function saveProgress() {
   catch { say('Could not save your progress. Your phone may be full.'); }
 }
 function savePlace() {
-  if (!ready) return;
-  progress.place = { id: current, time: audio.currentTime };
+  if (!ready || queue) return;
+  // Mid-question, come back to the start of the question.
+  const time = phase === 'ask' || phase === 'answer' ? items[index].ask : audio.currentTime;
+  progress.place = { id: current, time };
   saveProgress();
 }
 function setFinished(id, finished) {
@@ -81,7 +88,8 @@ function buildList() {
       const track = document.createElement('button');
       track.className = 'track';
       track.dataset.id = id;
-      track.textContent = `Track ${describe(id).track}`;
+      const questions = lessons[id]?.length;
+      track.textContent = `Track ${describe(id).track}${questions ? ` · ${questions} questions` : ''}`;
       track.onclick = () => play(id);
       const done = document.createElement('button');
       done.className = 'done';
@@ -106,7 +114,10 @@ function refresh() {
   const finished = ids.filter(id => progress.finished.includes(id)).length;
   $('count').textContent = ids.length
     ? `${finished} of ${ids.length} finished`
-    : 'Tap “Add recordings”, then choose your MP3s from iCloud Drive.';
+    : 'Tap “Add files”, then choose your MP3s and the lesson file from iCloud Drive.';
+  const due = dueReviews().length;
+  $('review').hidden = !due || queue !== null;
+  $('review').textContent = `Review ${due} missed ${due === 1 ? 'question' : 'questions'}`;
 }
 
 // ---- Playback ----
@@ -118,11 +129,13 @@ const problem = error => { if (error.name !== 'AbortError') say(`Could not play 
 
 function start(track, time = 0) {
   if (url) URL.revokeObjectURL(url);
-  ready = false;
+  ready = moving = false;
   wanted = current = track.id;
+  items = lessons[current] ?? [];
   url = URL.createObjectURL(track.blob);
-  audio.onloadedmetadata = () => { audio.currentTime = time; ready = true; };
+  audio.onloadedmetadata = () => { jump(time); ready = true; };
   audio.src = url;
+  findQuestion(time);
   $('now').textContent = label(current);
   $('back').disabled = $('toggle').disabled = false;
   if ('mediaSession' in navigator)
@@ -154,6 +167,7 @@ async function load(id, time) {
   return true;
 }
 async function play(id) {
+  queue = null;
   try { if (await load(id)) await audio.play(); } catch (error) { problem(error); }
 }
 
@@ -164,43 +178,172 @@ async function openPlace() {
   else if (!place && ids.length) await load(ids[0]);
 }
 
+// ---- Speaking lesson ----
+// listen: playing up to the next question's pause. ask: stopped, your turn to speak.
+// answer: playing the reply. mark: stopped, did you get it?
+
+let items = [], index = 0, phase = 'listen';
+let target = null; // where the app itself last moved to, to tell that apart from you moving the slider
+let moving = false;
+let queue = null; // questions left in a review, or null outside one
+
+function findQuestion(time) {
+  phase = 'listen';
+  index = items.findIndex(item => item.stop > time);
+  if (index < 0) index = items.length;
+  render();
+}
+function jump(time) {
+  target = time;
+  audio.currentTime = time;
+}
+
+function render() {
+  const item = items[index];
+  const waiting = phase === 'ask' || phase === 'mark';
+  $('card').hidden = !item;
+  if (item) {
+    $('step').textContent = {
+      listen: `Listen · question ${index + 1} of ${items.length}`,
+      ask: 'Your turn: say it aloud in Greek',
+      answer: 'Listen and compare',
+      mark: 'Did you say it right?',
+    }[phase];
+    $('english').textContent = phase === 'listen' ? '' : item.en;
+    $('greek').textContent = phase === 'answer' || phase === 'mark' ? item.el : '';
+  }
+  $('back').textContent = { ask: 'Repeat question', mark: 'Missed it' }[phase] ?? 'Back 10 s';
+  $('toggle').textContent = { ask: 'Hear answer', mark: 'Got it' }[phase] ?? (audio.paused ? 'Play' : 'Pause');
+  $('card').classList.toggle('waiting', waiting);
+}
+
+function mark(gotIt) {
+  const id = `${current}/${items[index].key}`;
+  const entry = progress.review[id];
+  // In a lesson only misses are noted. In a review, a right answer comes back later or is done.
+  if (!gotIt || queue) {
+    const again = nextReview(entry?.step ?? 0, gotIt, today());
+    if (again) progress.review[id] = again; else delete progress.review[id];
+    saveProgress();
+  }
+  if (queue) nextInReview(); else audio.play().catch(problem);
+}
+
+const dueReviews = () => Object.entries(progress.review)
+  .filter(([id, { due }]) => {
+    const [track, key] = id.split('/');
+    return due <= today() && ids.includes(track) && lessons[track]?.some(item => item.key === Number(key));
+  })
+  .map(([id]) => id).sort();
+
+async function nextInReview() {
+  const id = queue.shift();
+  try {
+    if (!id) {
+      queue = null;
+      await openPlace();
+      refresh();
+      return say('Review finished.');
+    }
+    const [track, key] = id.split('/');
+    const { ask } = lessons[track].find(item => item.key === Number(key));
+    if (track === current) { findQuestion(ask); jump(ask); }
+    else if (!await load(track, ask)) return;
+    await audio.play();
+  } catch (error) { problem(error); }
+}
+$('review').onclick = () => {
+  savePlace();
+  queue = dueReviews();
+  refresh();
+  say('');
+  nextInReview();
+};
+
 const skip = seconds => { audio.currentTime = Math.min(audio.duration || 0, Math.max(0, audio.currentTime + seconds)); };
-$('back').onclick = () => skip(-10);
-$('toggle').onclick = () => audio.paused ? audio.play().catch(problem) : audio.pause();
+$('back').onclick = () => {
+  if (phase === 'mark') return mark(false);
+  if (phase !== 'ask') return skip(-10);
+  const { ask } = items[index];
+  phase = 'listen';
+  jump(ask);
+  audio.play().catch(problem);
+};
+$('toggle').onclick = () => {
+  if (phase === 'mark') mark(true);
+  else if (audio.paused) audio.play().catch(problem);
+  else audio.pause();
+};
 if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('seekbackward', () => skip(-10));
   navigator.mediaSession.setActionHandler('seekforward', () => skip(10));
 }
-audio.ontimeupdate = savePlace;
+
+// A move reports its new time before it reports being finished, so wait for that:
+// otherwise dragging forward looks like reaching the current question's pause.
+audio.onseeking = () => { moving = true; };
+audio.ontimeupdate = () => {
+  if (moving) return;
+  const time = audio.currentTime, item = items[index];
+  if (target !== null && Math.abs(time - target) > 1) target = null;
+  if (item && !audio.paused) {
+    if (phase === 'listen' && time >= item.stop) { phase = 'ask'; audio.pause(); }
+    else if (phase === 'answer' && time >= item.end) { phase = 'mark'; audio.pause(); }
+  }
+  savePlace();
+};
+audio.onseeked = () => {
+  moving = false;
+  if (target === null || Math.abs(audio.currentTime - target) > .5) findQuestion(audio.currentTime);
+};
+// Also reached from the lock screen or headphones, so pressing play there moves the lesson on.
 audio.onplay = () => {
-  $('toggle').textContent = 'Pause';
   // After restoring a place whose recording is missing, playing something else starts a new place.
   if (audio.readyState > 0) ready = true;
+  if (phase === 'ask') { phase = 'answer'; jump(items[index].reply); }
+  else if (phase === 'mark') {
+    if (queue) return audio.pause(); // a review needs your answer
+    jump(items[index].end);
+    phase = 'listen';
+    index++;
+  }
+  render();
 };
-audio.onpause = () => { $('toggle').textContent = 'Play'; };
+audio.onpause = render;
 audio.onerror = () => problem(audio.error);
 audio.onended = () => {
+  if (queue) return;
   setFinished(current, true);
   if (next) { start(next); audio.play().catch(problem); }
   else if (following()) play(following());
 };
 
-// ---- Add recordings ----
+// ---- Add recordings and lessons ----
 
 $('files').onchange = async event => {
   const input = event.target, files = [...input.files], skipped = [];
-  let added = 0, trouble = '';
+  let added = 0, questions = 0, trouble = '';
   input.disabled = true;
   navigator.storage?.persist?.();
   for (const file of files) {
+    if (/\.json$/i.test(file.name)) {
+      let tracks;
+      try { tracks = parseLesson(await file.text()); } catch { skipped.push(file.name); continue; }
+      const merged = { ...lessons, ...tracks };
+      try { localStorage.setItem(LESSONS_KEY, JSON.stringify(merged)); }
+      catch { trouble = ' There wasn’t room to save the lesson file.'; continue; }
+      lessons = merged;
+      questions += Object.values(tracks).flat().length;
+      continue;
+    }
     const track = parseTrack(file.name);
     if (!track) { skipped.push(file.name); continue; }
-    say(`Saving ${track.label} (${added + 1} of ${files.length - skipped.length})…`);
+    say(`Saving ${track.label}…`);
     try {
       await withTracks('readwrite', store => store.put(file, track.id));
       added++;
     } catch (error) {
-      trouble = error.name === 'QuotaExceededError'
+      trouble += error.name === 'QuotaExceededError'
         ? ` Your phone is out of space, so it stopped at ${track.label}.`
         : ` It stopped at ${track.label}: ${error.message}.`;
       break;
@@ -210,16 +353,20 @@ $('files').onchange = async event => {
   input.disabled = false;
   try {
     ids = await savedIds();
-    if (current) prepareNext(); else await openPlace();
+    if (current) {
+      prepareNext();
+      if (questions && !queue) { items = lessons[current] ?? []; findQuestion(audio.currentTime); }
+    } else await openPlace();
     buildList();
   } catch (error) { trouble += ` ${error.message}`; }
-  say(`Added ${added}.${trouble}${skipped.length ? ` Skipped, not a course track: ${skipped.join(', ')}.` : ''}`);
+  const what = [added && `${added} ${added === 1 ? 'track' : 'tracks'}`, questions && `${questions} questions`].filter(Boolean);
+  say(`Added ${what.join(' and ') || 'nothing'}.${trouble}${skipped.length ? ` Skipped, not part of the course: ${skipped.join(', ')}.` : ''}`);
 };
 
 // ---- Back up and restore ----
 
 $('backup').onclick = async () => {
-  const name = `greek-progress-${new Date().toLocaleDateString('sv')}.json`; // sv gives YYYY-MM-DD
+  const name = `greek-progress-${today()}.json`;
   const file = new File([JSON.stringify(progress)], name, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); }
@@ -243,6 +390,7 @@ $('restore').onchange = async event => {
   if (!confirm(`Replace your current progress with this backup (${backup.finished.length} finished)?`)) return;
   audio.pause();
   ready = false;
+  queue = null;
   progress = backup;
   say('Progress restored.');
   saveProgress();
