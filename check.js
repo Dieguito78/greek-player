@@ -1,6 +1,6 @@
 // Run from the browser console on the app's page: await import('./check.js')
 import { parseTrack, describe, parseBackup, parseLesson, nextReview } from './tracks.js';
-import { parseUnit, choices, tiles, gapWords, wordsOf, streak } from './exercises.js';
+import { parseUnit, choices, greekChoices, tiles, gapWords, wordsOf, streak, talkMode, missedWords, strength, weakSpots, lastDays, remember } from './exercises.js';
 
 function same(actual, expected) {
   const [a, e] = [actual, expected].map(value => JSON.stringify(value));
@@ -54,7 +54,14 @@ const unit = {
   lessons: [{ title: 'One', steps: [{ type: 'new', id: 'a' }, { type: 'gap', id: 'a', word: 'γάτα' }, { type: 'match', ids: ['a', 'b'] }] },
     { title: 'Two', steps: [{ type: 'choose', id: 'c' }, { type: 'say', id: 'd' }] }],
 };
-same(parseUnit(JSON.stringify(unit)), unit);
+same(parseUnit(JSON.stringify(unit)), { ...unit, talks: [], topics: [] });
+const talk = { title: 'Talk', lesson: 0, audio: 'AAAA', items: [{ key: 1, ask: 0, stop: 1, reply: 2, end: 3, en: 'a dog', el: 'ένας σκύλος' }] };
+const topics = [{ name: 'and', words: ['και'], tip: 'x' }];
+same(parseUnit(JSON.stringify({ ...unit, talks: [talk], topics })).talks, [talk]);
+for (const bad of [{ talks: [{ ...talk, lesson: 9 }] }, { talks: [{ ...talk, items: [] }] }, { talks: [{ ...talk, audio: 5 }] },
+  { talks: [{ ...talk, items: [{ ...talk.items[0], stop: 5 }] }] }, { talks: [{ ...talk, items: [{ ...talk.items[0], el: 'ψωμί' }] }] },
+  { talks: {} }, { topics: [{ name: 'x' }] }])
+  refuses(parseUnit, JSON.stringify({ ...unit, ...bad }));
 for (const bad of [{ kind: 'lesson' }, { words: {} }, { lessons: [] }, { lessons: [{ title: 'x', steps: [] }] },
   { lessons: [{ title: 'x', steps: [{ type: 'fly', id: 'a' }] }] }, { lessons: [{ title: 'x', steps: [{ type: 'say', id: 'z' }] }] },
   { lessons: [{ title: 'x', steps: [{ type: 'gap', id: 'a', word: 'και' }] }] }, { phrases: { ...unit.phrases, a: { el: 'Μια' } } }])
@@ -64,8 +71,21 @@ same(wordsOf('Μια γάτα;'), ['μια', 'γάτα']);
 same(choices(unit, 0, 'a').sort(), ['A cat?', 'a dog']); // lesson two's phrases aren't known yet
 same(choices(unit, 1, 'c').length, 3);
 same(choices(unit, 1, 'c').includes('cat and dog'), true);
-same(tiles(unit, 0, 'a').sort(), ['γάτα', 'μια', 'ένας', 'σκύλος'].sort());
+same(tiles(unit, 0, 'Μια γάτα;').sort(), ['γάτα', 'μια', 'ένας', 'σκύλος'].sort());
 same(gapWords(unit, 0, { id: 'a', word: 'γάτα' }).sort(), ['γάτα', 'ένας', 'σκύλος'].sort());
+const said = ['Μια γάτα;', 'Εγώ μια γάτα.', 'ένας σκύλος'].map(el => ({ el, en: el }));
+same(greekChoices(unit, 1, said, said[0]).includes('Εγώ μια γάτα.'), false); // that would be right too
+same(greekChoices(unit, 1, said, said[0]).length, 3);
+same([0, 1, 2, 3].map(i => talkMode([{ el: 'μια γάτα' }, { el: 'ένας σκύλος' }, { el: 'γάτα' }, { el: 'Γάτα;' }], i)), ['build', 'say', 'pick', 'say']);
+same(missedWords(['δεν', 'το', 'θέλω'], ['δεν', 'θέλω']), ['το']);
+same(missedWords(['δεν', 'το', 'θέλω'], ['το', 'δεν', 'θέλω']), ['δεν', 'το']);
+same(missedWords(['ένα'], ['ένα', 'και']), []);
+same(remember([1, 1, 0], true, 3), [1, 0, 1]);
+same([undefined, [1, 1, 1], [0, 1, 1, 1, 1], [1, 1, 1, 1, 0]].map(strength), ['new', 'learning', 'strong', 'learning']);
+same(weakSpots(topics, { 'και': [1, 0, 0] }).map(({ right, total }) => [right, total]), [[1, 3]]);
+same(weakSpots(topics, { 'και': [1, 0] }), []);
+same(weakSpots(topics, {}), []);
+same(lastDays('2027-01-01', 3), ['2026-12-30', '2026-12-31', '2027-01-01']);
 same(streak({}, '2027-01-01'), 0);
 same(streak({ '2026-12-31': 5, '2026-12-30': 5, '2026-12-28': 5 }, '2027-01-01'), 2);
 same(streak({ '2027-01-01': 1, '2026-12-31': 5 }, '2027-01-01'), 2);

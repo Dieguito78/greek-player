@@ -28,10 +28,10 @@
   .dim, small { color: var(--dim); font-size: .85rem; font-weight: 400; }
   small { display: block; }
 
-  #home { padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(2rem + env(safe-area-inset-bottom)); display: grid; gap: 1rem; }
-  #stats { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
-  #stats p { background: var(--soft); border-radius: 16px; padding: .75rem 1rem; }
-  #stats b { display: block; font-size: 1.4rem; }
+  #home, #report { padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(2rem + env(safe-area-inset-bottom)); display: grid; gap: 1rem; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .stats p { background: var(--soft); border-radius: 16px; padding: .75rem 1rem; }
+  .stats b { display: block; font-size: 1.4rem; }
   #path { display: grid; gap: .75rem; }
   #path h2 { font-size: 1.15rem; margin-top: .5rem; }
   .lesson { width: 100%; display: flex; align-items: center; gap: 1rem; text-align: left; }
@@ -47,10 +47,24 @@
   .check input { width: 22px; height: 22px; }
   a { color: var(--ink); }
 
+  #report-body { display: grid; gap: .75rem; }
+  #report h2 { font-size: 1.15rem; margin-top: 1rem; }
+  .card { border: 2px solid var(--line); border-radius: 16px; padding: .75rem 1rem; display: grid; gap: .35rem; }
+  .meter { display: grid; grid-template-columns: 1fr auto; gap: .3rem; align-items: baseline; }
+  .meter progress { grid-column: 1 / -1; width: 100%; }
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: .5rem; text-align: center; }
+  .week div div { height: 90px; display: flex; align-items: end; }
+  .week i { width: 100%; background: var(--ink); border-radius: 6px 6px 2px 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .chips > span { border: 2px solid var(--line); border-radius: 12px; padding: .3rem .7rem; }
+  .chips .strong { border-color: var(--good); background: var(--good-soft); }
+  .chips .learning { border-color: var(--ink); background: var(--soft); }
+  .ear { font-size: 4.5rem; text-align: center; margin: 1.5rem 0; }
+
   #lesson { min-height: 100dvh; display: flex; flex-direction: column; }
   #top { display: flex; align-items: center; gap: .75rem; padding: calc(.75rem + env(safe-area-inset-top)) 1rem .5rem; }
   #close { border: 0; min-height: 44px; min-width: 44px; padding: 0; font-size: 1.3rem; }
-  progress { flex: 1; height: 16px; appearance: none; border: 0; border-radius: 8px; overflow: hidden; background: var(--line); }
+  progress { flex: 1; min-height: 16px; height: 16px; appearance: none; border: 0; border-radius: 8px; overflow: hidden; background: var(--line); }
   progress::-webkit-progress-bar { background: var(--line); }
   progress::-webkit-progress-value { background: var(--blue); border-radius: 8px; transition: width .3s; }
   #body { flex: 1; padding: 1rem; display: flex; flex-direction: column; gap: 1.1rem; }
@@ -81,17 +95,23 @@
 <body>
 <main id="home" hidden>
   <h1>Greek</h1>
-  <div id="stats">
+  <div id="stats" class="stats">
     <p><b id="streak"></b><span class="dim">in a row</span></p>
     <p><b id="minutes"></b><span class="dim">of 10 minutes today</span></p>
   </div>
   <button id="review" class="main" hidden></button>
+  <button id="open-report" hidden>My progress</button>
   <div id="path"></div>
   <p id="status" role="status"></p>
   <label class="button">Add lesson file<input id="file" type="file"></label>
   <label class="check"><input id="sounds" type="checkbox"> Show how Greek words sound</label>
   <p><a href="player.html">Listen to the full CDs</a></p>
-  <p class="dim">Version 4</p>
+  <p class="dim">Version 5</p>
+</main>
+<main id="report" hidden>
+  <button id="close-report">← Back to lessons</button>
+  <h1>My progress</h1>
+  <div id="report-body"></div>
 </main>
 <main id="lesson" hidden>
   <div id="top">
