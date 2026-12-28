@@ -1,5 +1,6 @@
 // Run from the browser console on the app's page: await import('./check.js')
 import { parseTrack, describe, parseBackup, parseLesson, nextReview } from './tracks.js';
+import { parseUnit, choices, tiles, gapWords, wordsOf, streak } from './exercises.js';
 
 function same(actual, expected) {
   const [a, e] = [actual, expected].map(value => JSON.stringify(value));
@@ -45,5 +46,28 @@ same(nextReview(2, false, '2026-12-31'), { step: 0, due: '2027-01-01' });
 same(nextReview(0, true, '2026-12-28'), { step: 1, due: '2026-12-31' });
 same(nextReview(1, true, '2026-12-28'), { step: 2, due: '2027-01-04' });
 same(nextReview(2, true, '2026-12-28'), null);
+
+const unit = {
+  app: 'greek-player', kind: 'unit', version: 1, id: 't', title: 'Test',
+  words: { 'γάτα': 'gáta', 'σκύλος': 'skílos', 'μια': 'mia', 'ένας': 'énas', 'και': 'ke' },
+  phrases: { a: { el: 'Μια γάτα;', en: 'A cat?' }, b: { el: 'ένας σκύλος', en: 'a dog' }, c: { el: 'γάτα και σκύλος', en: 'cat and dog' }, d: { el: 'σκύλος', en: 'dog' } },
+  lessons: [{ title: 'One', steps: [{ type: 'new', id: 'a' }, { type: 'gap', id: 'a', word: 'γάτα' }, { type: 'match', ids: ['a', 'b'] }] },
+    { title: 'Two', steps: [{ type: 'choose', id: 'c' }, { type: 'say', id: 'd' }] }],
+};
+same(parseUnit(JSON.stringify(unit)), unit);
+for (const bad of [{ kind: 'lesson' }, { words: {} }, { lessons: [] }, { lessons: [{ title: 'x', steps: [] }] },
+  { lessons: [{ title: 'x', steps: [{ type: 'fly', id: 'a' }] }] }, { lessons: [{ title: 'x', steps: [{ type: 'say', id: 'z' }] }] },
+  { lessons: [{ title: 'x', steps: [{ type: 'gap', id: 'a', word: 'και' }] }] }, { phrases: { ...unit.phrases, a: { el: 'Μια' } } }])
+  refuses(parseUnit, JSON.stringify({ ...unit, ...bad }));
+for (const text of ['', 'null', '[]']) refuses(parseUnit, text);
+same(wordsOf('Μια γάτα;'), ['μια', 'γάτα']);
+same(choices(unit, 0, 'a').sort(), ['A cat?', 'a dog']); // lesson two's phrases aren't known yet
+same(choices(unit, 1, 'c').length, 3);
+same(choices(unit, 1, 'c').includes('cat and dog'), true);
+same(tiles(unit, 0, 'a').sort(), ['γάτα', 'μια', 'ένας', 'σκύλος'].sort());
+same(gapWords(unit, 0, { id: 'a', word: 'γάτα' }).sort(), ['γάτα', 'ένας', 'σκύλος'].sort());
+same(streak({}, '2027-01-01'), 0);
+same(streak({ '2026-12-31': 5, '2026-12-30': 5, '2026-12-28': 5 }, '2027-01-01'), 2);
+same(streak({ '2027-01-01': 1, '2026-12-31': 5 }, '2027-01-01'), 2);
 
 export default 'All checks passed';

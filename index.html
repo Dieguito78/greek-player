@@ -10,70 +10,100 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
-  :root { color-scheme: light dark; --blue: light-dark(#0d5eaf, #7db8f0); --line: light-dark(#d0d7de, #444c56); }
-  body { font: 18px/1.4 system-ui; max-width: 36rem; margin: auto; background: Canvas;
-         padding: 0 1rem calc(2rem + env(safe-area-inset-bottom)); }
-  #player { position: sticky; top: 0; z-index: 1; background: Canvas; border-bottom: 1px solid var(--line);
-            padding: calc(.75rem + env(safe-area-inset-top)) 0 .75rem; }
-  h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
-  h2 { font-size: 1.1rem; margin: 1.5rem 0 .25rem; }
-  audio { width: 100%; height: 40px; margin-top: .5rem; }
-  [hidden] { display: none; }
-  button, .file { font: inherit; box-sizing: border-box; min-height: 48px; padding: .5rem 1rem; border-radius: 12px;
-                  border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
-  .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
-  .row > * { flex: 1; text-align: center; }
-  #player button { min-height: 68px; font-weight: 600; }
-  #card { min-height: 9.5rem; margin-top: .5rem; padding: .75rem 1rem; border: 2px solid var(--line); border-radius: 12px; }
-  #card.waiting { border-color: var(--blue); }
-  #card p { margin: 0 0 .4rem; }
-  #step { font-size: 1rem; color: var(--blue); font-weight: 600; }
-  #english { font-size: 1.25rem; }
-  #greek { font-size: 1.4rem; font-weight: 600; }
-  .exercise { width: 100%; margin-bottom: .5rem; font-weight: 600; border-color: var(--blue); }
-  #toggle { background: #0d5eaf; color: #fff; border-color: #0d5eaf; }
-  button:disabled, .file:has(:disabled) { opacity: .5; }
-  :focus-visible, .file:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
-  .file { display: flex; align-items: center; justify-content: center; }
-  .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  summary { padding: .75rem 0; cursor: pointer; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li { display: flex; gap: .5rem; margin-bottom: .5rem; }
-  .track { flex: 1; text-align: left; }
-  .track[aria-current=true] { border-color: var(--blue); color: var(--blue); font-weight: 600; }
-  .done { width: 56px; padding: 0; }
-  .done::before { content: '○'; }
-  .done[aria-pressed=true]::before { content: '✓'; color: var(--blue); font-weight: 700; }
+  :root { color-scheme: light dark;
+    --blue: #0d5eaf; --edge: #084380; --ink: light-dark(#0d5eaf, #8cc3f5); --line: light-dark(#d5dce4, #3d4650);
+    --soft: light-dark(#eaf3fb, #152636); --good: light-dark(#17683a, #7bdc9d); --good-soft: light-dark(#dff5e6, #12301d);
+    --bad: light-dark(#b3261e, #ffaba3); --bad-soft: light-dark(#fdeceb, #3a1a18); --dim: light-dark(#57606a, #a3adb8); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { font: 18px/1.4 ui-rounded, system-ui; margin: 0 auto; max-width: 34rem; background: Canvas; }
+  h1, h2, p { margin: 0; }
+  button, .button { font: inherit; font-weight: 600; color: inherit; background: Canvas; min-height: 54px; padding: .6rem 1rem;
+    border: 2px solid var(--line); border-bottom-width: 5px; border-radius: 16px; cursor: pointer; touch-action: manipulation; }
+  button:active:not(:disabled) { border-bottom-width: 2px; margin-top: 3px; }
+  button:disabled { cursor: default; }
+  .main { width: 100%; color: #fff; background: var(--blue); border-color: var(--blue); border-bottom-color: var(--edge); }
+  .main:disabled { opacity: .45; }
+  :focus-visible, .button:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .dim, small { color: var(--dim); font-size: .85rem; font-weight: 400; }
+  small { display: block; }
+
+  #home { padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(2rem + env(safe-area-inset-bottom)); display: grid; gap: 1rem; }
+  #stats { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  #stats p { background: var(--soft); border-radius: 16px; padding: .75rem 1rem; }
+  #stats b { display: block; font-size: 1.4rem; }
+  #path { display: grid; gap: .75rem; }
+  #path h2 { font-size: 1.15rem; margin-top: .5rem; }
+  .lesson { width: 100%; display: flex; align-items: center; gap: 1rem; text-align: left; }
+  .lesson i { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-style: normal;
+    font-size: 1.2rem; background: var(--soft); color: var(--ink); }
+  .lesson.done i { background: var(--good-soft); color: var(--good); }
+  .lesson.next { border-color: var(--ink); }
+  .lesson.next i { background: var(--blue); color: #fff; }
+  .lesson:disabled { opacity: .55; }
+  .button { display: grid; place-items: center; position: relative; }
+  .button input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  #home label.check { display: flex; gap: .6rem; align-items: center; min-height: 44px; }
+  .check input { width: 22px; height: 22px; }
+  a { color: var(--ink); }
+
+  #lesson { min-height: 100dvh; display: flex; flex-direction: column; }
+  #top { display: flex; align-items: center; gap: .75rem; padding: calc(.75rem + env(safe-area-inset-top)) 1rem .5rem; }
+  #close { border: 0; min-height: 44px; min-width: 44px; padding: 0; font-size: 1.3rem; }
+  progress { flex: 1; height: 16px; appearance: none; border: 0; border-radius: 8px; overflow: hidden; background: var(--line); }
+  progress::-webkit-progress-bar { background: var(--line); }
+  progress::-webkit-progress-value { background: var(--blue); border-radius: 8px; transition: width .3s; }
+  #body { flex: 1; padding: 1rem; display: flex; flex-direction: column; gap: 1.1rem; }
+  #body h1 { font-size: 1.35rem; outline: none; }
+  .greek { font-size: 1.7rem; font-weight: 700; line-height: 1.3; }
+  .english { font-size: 1.35rem; font-weight: 600; }
+  .note { background: var(--soft); border-radius: 14px; padding: .75rem 1rem; }
+  .row { display: flex; gap: .6rem; flex-wrap: wrap; }
+  .row.wide > * { flex: 1; }
+  .list { display: grid; gap: .6rem; }
+  .list button { text-align: left; }
+  .pairs { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; grid-auto-rows: 1fr; }
+  .tiles button { min-height: 58px; padding: .4rem .8rem; }
+  #answer { min-height: 76px; border-bottom: 2px solid var(--line); padding-bottom: .5rem; }
+  .used { visibility: hidden; }
+  .picked { border-color: var(--ink); background: var(--soft); }
+  .right { border-color: var(--good); background: var(--good-soft); color: var(--good); }
+  .wrong { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
+  #foot { padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); display: grid; gap: .75rem; border-top: 2px solid var(--line);
+    position: sticky; bottom: 0; background: Canvas; }
+  #foot.good { background: var(--good-soft); border-color: transparent; }
+  #foot.bad { background: var(--bad-soft); border-color: transparent; }
+  #foot.good b { color: var(--good); }
+  #foot.bad b { color: var(--bad); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<section id="player" aria-label="Player">
-  <h1 id="now">Greek</h1>
-  <div id="card" aria-live="polite" hidden>
-    <p id="step"></p>
-    <p id="english"></p>
-    <p id="greek" lang="el"></p>
+<main id="home" hidden>
+  <h1>Greek</h1>
+  <div id="stats">
+    <p><b id="streak"></b><span class="dim">in a row</span></p>
+    <p><b id="minutes"></b><span class="dim">of 10 minutes today</span></p>
   </div>
-  <div class="row">
-    <button id="back" disabled>Back 10 s</button>
-    <button id="toggle" disabled>Play</button>
-  </div>
-  <div class="row"><button id="skip" hidden>Go to next question</button></div>
-  <audio id="audio" controls></audio>
-</section>
-<main>
+  <button id="review" class="main" hidden></button>
+  <div id="path"></div>
   <p id="status" role="status"></p>
-  <button id="practise" class="exercise" hidden></button>
-  <button id="review" class="exercise" hidden></button>
-  <p id="count"></p>
-  <div id="tracks"></div>
-  <div class="row">
-    <label class="file">Add files<input id="files" type="file" multiple></label>
-    <button id="backup">Back up</button>
-    <label class="file">Restore<input id="restore" type="file" accept="application/json,.json"></label>
-  </div>
-  <p>Version 3</p>
+  <label class="button">Add lesson file<input id="file" type="file"></label>
+  <label class="check"><input id="sounds" type="checkbox"> Show how Greek words sound</label>
+  <p><a href="player.html">Listen to the full CDs</a></p>
+  <p class="dim">Version 4</p>
 </main>
-<script type="module" src="app.js"></script>
+<main id="lesson" hidden>
+  <div id="top">
+    <button id="close" aria-label="Leave lesson">✕</button>
+    <progress id="progress" aria-label="Lesson progress"></progress>
+  </div>
+  <div id="body"></div>
+  <div id="foot">
+    <div id="feedback" role="status"></div>
+    <div id="actions" class="row wide"></div>
+  </div>
+</main>
+<script type="module" src="learn.js"></script>
 </body>
 </html>

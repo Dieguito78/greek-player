@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Greek">
+<meta name="theme-color" content="#0d5eaf">
+<title>Greek CDs</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+  :root { color-scheme: light dark; --blue: light-dark(#0d5eaf, #7db8f0); --line: light-dark(#d0d7de, #444c56); }
+  body { font: 18px/1.4 system-ui; max-width: 36rem; margin: auto; background: Canvas;
+         padding: 0 1rem calc(2rem + env(safe-area-inset-bottom)); }
+  #player { position: sticky; top: 0; z-index: 1; background: Canvas; border-bottom: 1px solid var(--line);
+            padding: calc(.75rem + env(safe-area-inset-top)) 0 .75rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
+  h2 { font-size: 1.1rem; margin: 1.5rem 0 .25rem; }
+  audio { width: 100%; height: 40px; margin-top: .5rem; }
+  [hidden] { display: none; }
+  button, .file { font: inherit; box-sizing: border-box; min-height: 48px; padding: .5rem 1rem; border-radius: 12px;
+                  border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+  .row > * { flex: 1; text-align: center; }
+  #player button { min-height: 68px; font-weight: 600; }
+  #card { min-height: 9.5rem; margin-top: .5rem; padding: .75rem 1rem; border: 2px solid var(--line); border-radius: 12px; }
+  #card.waiting { border-color: var(--blue); }
+  #card p { margin: 0 0 .4rem; }
+  #step { font-size: 1rem; color: var(--blue); font-weight: 600; }
+  #english { font-size: 1.25rem; }
+  #greek { font-size: 1.4rem; font-weight: 600; }
+  .exercise { width: 100%; margin-bottom: .5rem; font-weight: 600; border-color: var(--blue); }
+  #toggle { background: #0d5eaf; color: #fff; border-color: #0d5eaf; }
+  button:disabled, .file:has(:disabled) { opacity: .5; }
+  :focus-visible, .file:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .file { display: flex; align-items: center; justify-content: center; }
+  .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  summary { padding: .75rem 0; cursor: pointer; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: .5rem; margin-bottom: .5rem; }
+  .track { flex: 1; text-align: left; }
+  .track[aria-current=true] { border-color: var(--blue); color: var(--blue); font-weight: 600; }
+  .done { width: 56px; padding: 0; }
+  .done::before { content: '○'; }
+  .done[aria-pressed=true]::before { content: '✓'; color: var(--blue); font-weight: 700; }
+</style>
+</head>
+<body>
+<section id="player" aria-label="Player">
+  <h1 id="now">Greek</h1>
+  <div id="card" aria-live="polite" hidden>
+    <p id="step"></p>
+    <p id="english"></p>
+    <p id="greek" lang="el"></p>
+  </div>
+  <div class="row">
+    <button id="back" disabled>Back 10 s</button>
+    <button id="toggle" disabled>Play</button>
+  </div>
+  <div class="row"><button id="skip" hidden>Go to next question</button></div>
+  <audio id="audio" controls></audio>
+</section>
+<main>
+  <p id="status" role="status"></p>
+  <button id="practise" class="exercise" hidden></button>
+  <button id="review" class="exercise" hidden></button>
+  <p id="count"></p>
+  <div id="tracks"></div>
+  <div class="row">
+    <label class="file">Add files<input id="files" type="file" multiple></label>
+    <button id="backup">Back up</button>
+    <label class="file">Restore<input id="restore" type="file" accept="application/json,.json"></label>
+  </div>
+  <p><a href="./">Back to lessons</a></p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import { parseTrack, describe, parseBackup, parseLesson, nextReview } from './tracks.js';
+import { withStore } from './store.js';
 
 const KEY = 'greek-player';
 const LESSONS_KEY = 'greek-player-lessons';
@@ -10,24 +11,7 @@ const today = () => new Date().toLocaleDateString('sv'); // sv gives YYYY-MM-DD
 
 // ---- Recordings (IndexedDB) ----
 
-// Opens a new connection each time: iOS can drop a held one while the app is in the background.
-async function withTracks(mode, action) {
-  const db = await new Promise((ok, fail) => {
-    const request = indexedDB.open(KEY, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('tracks');
-    request.onsuccess = () => ok(request.result);
-    request.onerror = () => fail(request.error);
-  });
-  try {
-    return await new Promise((ok, fail) => {
-      const transaction = db.transaction('tracks', mode);
-      const request = action(transaction.objectStore('tracks'));
-      // Wait for the whole transaction: a full phone can fail it after the request succeeds.
-      transaction.oncomplete = () => ok(request.result);
-      transaction.onabort = () => fail(transaction.error ?? new Error('Storage failed'));
-    });
-  } finally { db.close(); }
-}
+const withTracks = (mode, action) => withStore(KEY, 'tracks', mode, action);
 const savedIds = () => withTracks('readonly', store => store.getAllKeys());
 const readTrack = async id => ({ id, blob: await withTracks('readonly', store => store.get(id)) });
 
