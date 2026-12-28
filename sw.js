@@ -1,5 +1,5 @@
 // Change the number whenever any file below changes, or phones keep the old version.
-const CACHE = 'greek-player-5';
+const CACHE = 'greek-player-6';
 const FILES = ['./', 'learn.js', 'exercises.js', 'store.js', 'player.html', 'app.js', 'tracks.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', event => {

@@ -1,6 +1,6 @@
 // Run from the browser console on the app's page: await import('./check.js')
 import { parseTrack, describe, parseBackup, parseLesson, nextReview } from './tracks.js';
-import { parseUnit, choices, greekChoices, tiles, gapWords, wordsOf, streak, talkMode, missedWords, strength, weakSpots, lastDays, remember } from './exercises.js';
+import { parseUnit, choices, greekChoices, tiles, gapWords, wordsOf, streak, talkMode, isRight, missedWords, strength, weakSpots, lastDays, remember } from './exercises.js';
 
 function same(actual, expected) {
   const [a, e] = [actual, expected].map(value => JSON.stringify(value));
@@ -54,7 +54,7 @@ const unit = {
   lessons: [{ title: 'One', steps: [{ type: 'new', id: 'a' }, { type: 'gap', id: 'a', word: 'γάτα' }, { type: 'match', ids: ['a', 'b'] }] },
     { title: 'Two', steps: [{ type: 'choose', id: 'c' }, { type: 'say', id: 'd' }] }],
 };
-same(parseUnit(JSON.stringify(unit)), { ...unit, talks: [], topics: [] });
+same(parseUnit(JSON.stringify(unit)), { ...unit, talks: [], topics: [], mission: null });
 const talk = { title: 'Talk', lesson: 0, audio: 'AAAA', items: [{ key: 1, ask: 0, stop: 1, reply: 2, end: 3, en: 'a dog', el: 'ένας σκύλος' }] };
 const topics = [{ name: 'and', words: ['και'], tip: 'x' }];
 same(parseUnit(JSON.stringify({ ...unit, talks: [talk], topics })).talks, [talk]);
@@ -73,6 +73,14 @@ same(choices(unit, 1, 'c').length, 3);
 same(choices(unit, 1, 'c').includes('cat and dog'), true);
 same(tiles(unit, 0, 'Μια γάτα;').sort(), ['γάτα', 'μια', 'ένας', 'σκύλος'].sort());
 same(gapWords(unit, 0, { id: 'a', word: 'γάτα' }).sort(), ['γάτα', 'ένας', 'σκύλος'].sort());
+const line = { el: 'Μια γάτα', en: 'A cat' };
+const mission = { title: 'x', scene: 'x', turns: [{ ...line, waiter: line, task: 'x', also: ['γάτα'] }] };
+same(parseUnit(JSON.stringify({ ...unit, mission })).mission, mission);
+for (const bad of [{}, { ...mission, turns: [] }, { ...mission, turns: [{ ...mission.turns[0], waiter: null }] }, { ...mission, turns: [{ ...mission.turns[0], also: 'γάτα' }] }])
+  refuses(parseUnit, JSON.stringify({ ...unit, mission: bad }));
+const cat = { el: 'Μια γάτα, παρακαλώ.', also: ['Γάτα'] };
+same([['μια', 'γάτα', 'παρακαλώ'], ['παρακαλώ', 'μια', 'γάτα'], ['γάτα'], ['γάτα', 'παρακαλώ']].map(given => isRight(given, cat)), [true, true, true, true]);
+same([['μια', 'γάτα'], ['γάτα', 'μια', 'παρακαλώ'], [], ['παρακαλώ']].map(given => isRight(given, cat)), [false, false, false, false]);
 const said = ['Μια γάτα;', 'Εγώ μια γάτα.', 'ένας σκύλος'].map(el => ({ el, en: el }));
 same(greekChoices(unit, 1, said, said[0]).includes('Εγώ μια γάτα.'), false); // that would be right too
 same(greekChoices(unit, 1, said, said[0]).length, 3);

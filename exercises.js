@@ -30,14 +30,18 @@ export function parseUnit(source) {
   const talkOk = talk => text(talk?.title) && text(talk.audio) && Object.hasOwn(unit.lessons, talk.lesson)
     && Array.isArray(talk.items) && talk.items.length && talk.items.every(itemOk);
   const topicOk = topic => text(topic?.name) && text(topic.tip) && Array.isArray(topic.words) && topic.words.every(text);
-  const { talks = [], topics = [] } = unit ?? {};
+  const turnOk = turn => phraseOk(turn) && phraseOk(turn.waiter) && text(turn.task) && Array.isArray(turn.also) && turn.also.every(text);
+  const missionOk = mission => text(mission?.title) && text(mission.scene)
+    && Array.isArray(mission.turns) && mission.turns.length && mission.turns.every(turnOk);
+  const { talks = [], topics = [], mission = null } = unit ?? {};
   if (unit?.app !== 'greek-player' || unit.kind !== 'unit' || unit.version !== 1 || !text(unit.id) || !text(unit.title)
     || !isObject(unit.words) || !isObject(unit.phrases) || !Object.values(unit.phrases).every(phraseOk)
     || !Array.isArray(unit.lessons) || !unit.lessons.length
     || !unit.lessons.every(lesson => text(lesson?.title) && Array.isArray(lesson.steps) && lesson.steps.length && lesson.steps.every(stepOk))
-    || !Array.isArray(talks) || !talks.every(talkOk) || !Array.isArray(topics) || !topics.every(topicOk))
+    || !Array.isArray(talks) || !talks.every(talkOk) || !Array.isArray(topics) || !topics.every(topicOk)
+    || (mission !== null && !missionOk(mission)))
     throw new Error('Not a Greek unit file');
-  return { ...unit, talks, topics };
+  return { ...unit, talks, topics, mission };
 }
 
 // ---- Answers to choose from ----
@@ -67,15 +71,22 @@ export function greekChoices(unit, lesson, items, right, random = Math.random) {
   return shuffle(result.map(phrase => phrase.el), random);
 }
 
-const otherWords = (unit, lesson, sentence, random) => {
+const otherWords = (unit, lesson, sentence, random, most = 2) => {
   const own = [...wordsOf(sentence), ...STRESS];
   const all = new Set(taught(unit, lesson).flatMap(phrase => wordsOf(phrase.el)));
-  return shuffle([...all].filter(word => !own.includes(word)), random).slice(0, 2);
+  return shuffle([...all].filter(word => !own.includes(word)), random).slice(0, most);
 };
-export const tiles = (unit, lesson, sentence, random = Math.random) =>
-  shuffle([...wordsOf(sentence), ...otherWords(unit, lesson, sentence, random)], random);
+export const tiles = (unit, lesson, sentence, random = Math.random, extra = 2) =>
+  shuffle([...wordsOf(sentence), ...otherWords(unit, lesson, sentence, random, extra)], random);
 export const gapWords = (unit, lesson, { id, word }, random = Math.random) =>
   shuffle([word, ...otherWords(unit, lesson, unit.phrases[id].el, random)], random);
+
+// “Please” can go anywhere, and is only needed when the answer has it.
+export function isRight(given, { el, also = [] }) {
+  const please = 'παρακαλώ', plain = words => words.filter(word => word !== please).join(' ');
+  return [el, ...also].map(wordsOf).some(right =>
+    plain(right) === plain(given) && (given.includes(please) || !right.includes(please)));
+}
 
 // How to answer a question on the CD. One you've had before, you say.
 export function talkMode(items, index) {

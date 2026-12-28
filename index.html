@@ -50,6 +50,16 @@
   #report-body { display: grid; gap: .75rem; }
   #report h2 { font-size: 1.15rem; margin-top: 1rem; }
   .card { border: 2px solid var(--line); border-radius: 16px; padding: .75rem 1rem; display: grid; gap: .35rem; }
+  #plan { border-color: var(--ink); gap: .75rem; }
+  #plan h2 { font-size: 1.15rem; }
+  #parts { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+  #parts li { display: flex; gap: .6rem; }
+  #parts i { font-style: normal; font-weight: 700; color: var(--ink); }
+  #parts .done { color: var(--dim); }
+  #parts .done i { color: var(--good); }
+  .bubble { max-width: 85%; border-radius: 18px; padding: .6rem 1rem; }
+  .bubble.waiter { background: var(--soft); border-bottom-left-radius: 4px; justify-self: start; align-self: start; }
+  .bubble.you { background: var(--good-soft); border-bottom-right-radius: 4px; justify-self: end; align-self: end; }
   .meter { display: grid; grid-template-columns: 1fr auto; gap: .3rem; align-items: baseline; }
   .meter progress { grid-column: 1 / -1; width: 100%; }
   .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: .5rem; text-align: center; }
@@ -99,14 +109,19 @@
     <p><b id="streak"></b><span class="dim">in a row</span></p>
     <p><b id="minutes"></b><span class="dim">of 10 minutes today</span></p>
   </div>
-  <button id="review" class="main" hidden></button>
+  <section id="plan" class="card" hidden>
+    <h2>Today’s plan</h2>
+    <ul id="parts"></ul>
+    <button id="start" class="main"></button>
+    <p id="all-done">Done for today. Bravo! You can still do any lesson below.</p>
+  </section>
   <button id="open-report" hidden>My progress</button>
   <div id="path"></div>
   <p id="status" role="status"></p>
   <label class="button">Add lesson file<input id="file" type="file"></label>
   <label class="check"><input id="sounds" type="checkbox"> Show how Greek words sound</label>
   <p><a href="player.html">Listen to the full CDs</a></p>
-  <p class="dim">Version 5</p>
+  <p class="dim">Version 6</p>
 </main>
 <main id="report" hidden>
   <button id="close-report">← Back to lessons</button>

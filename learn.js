@@ -1,9 +1,10 @@
-import { parseUnit, choices, greekChoices, tiles, gapWords, talkMode, wordsOf, phrasesOf, shuffle,
+import { parseUnit, choices, greekChoices, tiles, gapWords, talkMode, isRight, wordsOf, shuffle,
   remember, missedWords, strength, weakSpots, streak, lastDays } from './exercises.js';
 import { nextReview } from './tracks.js';
 import { withStore } from './store.js';
 
 const KEY = 'greek-learn';
+const FILE = 'greek-unit-1-cafe.json';
 const $ = id => document.getElementById(id);
 const today = () => new Date().toLocaleDateString('sv'); // sv gives YYYY-MM-DD
 const withUnits = (mode, action) => withStore(KEY, 'units', mode, action);
@@ -17,8 +18,9 @@ function make(tag, properties = {}, ...children) {
 
 let units = [];
 // done: finished lessons. scores: latest % right first time. days: minutes per day.
+// plan: the parts of today's plan that are finished.
 // review: missed exercises and when they return. words, skills: latest results, 1 right and 0 wrong.
-let progress = { done: [], scores: {}, days: {}, review: {}, words: {}, skills: {}, sounds: true };
+let progress = { done: [], scores: {}, days: {}, review: {}, words: {}, skills: {}, plan: { day: '', done: [] }, sounds: true };
 try { progress = { ...progress, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* start fresh */ }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(progress)); }
@@ -38,12 +40,17 @@ function link(owner, blob) {
 const greekVoice = () => window.speechSynthesis?.getVoices().find(voice => voice.lang.replace('_', '-').startsWith('el'));
 const hasSound = phrase => Boolean(phrase.audio || greekVoice());
 
+let turn = 0; // goes up whenever the sound changes, so an old line can't start the next one
 function quiet() {
+  turn++;
   player.pause();
   window.speechSynthesis?.cancel();
 }
-function play(phrase, speed = 1) {
+function play(phrase, speed = 1, then = () => {}) {
   quiet();
+  const mine = turn;
+  const over = () => { if (mine === turn) then(); };
+  player.onended = over;
   if (phrase.audio) {
     player.src = link(phrase, () => toBlob(phrase.audio));
     player.defaultPlaybackRate = player.playbackRate = speed;
@@ -53,8 +60,12 @@ function play(phrase, speed = 1) {
     speech.voice = greekVoice();
     speech.lang = 'el-GR';
     speech.rate = .85 * speed;
+    speech.onend = over;
     window.speechSynthesis.speak(speech);
-  }
+  } else over();
+}
+function playAll([first, ...rest]) {
+  if (first) play(first, 1, () => playAll(rest));
 }
 function soundButtons(phrase) {
   if (!hasSound(phrase)) return make('p', { className: 'dim', textContent: 'No Greek voice on this device, so this one has no sound.' });
@@ -117,6 +128,9 @@ function greekButton(unit, sentence) {
 
 const lessonKey = (unit, index) => `${unit.id}/${index}`;
 const talkKey = (unit, index) => `${unit.id}/t${index}`;
+const missionKey = unit => `${unit.id}/m`;
+// The teacher's own recording of a sentence, if there is one.
+const spoken = (unit, line) => Object.values(unit.phrases).find(({ el }) => el === line.el) ?? line;
 
 const fromLesson = (unit, index) => unit.lessons[index].steps.map((step, i) =>
   ({ unit, lesson: index, step, phrase: unit.phrases[step.id], key: `${lessonKey(unit, index)}/${i}` }));
@@ -128,6 +142,9 @@ const fromTalk = (unit, index) => {
   }));
 };
 
+const fromMission = unit => unit.mission.turns.map((phrase, i) =>
+  ({ unit, lesson: unit.lessons.length - 1, index: i, phrase, step: { type: 'turn' }, key: `${missionKey(unit)}/${i}` }));
+
 // On its own, a question from a talk starts at the question, without the explanation before it.
 const alone = now => now.talk ? { ...now, from: now.phrase.ask } : now;
 function findStep(key) {
@@ -135,7 +152,7 @@ function findStep(key) {
   const unit = units.find(other => other.id === id);
   if (!unit) return undefined;
   const index = Number(place.replace('t', ''));
-  const list = place.startsWith('t') ? unit.talks[index] && fromTalk(unit, index) : unit.lessons[index] && fromLesson(unit, index);
+  const list = place === 'm' ? unit.mission && fromMission(unit) : place.startsWith('t') ? unit.talks[index] && fromTalk(unit, index) : unit.lessons[index] && fromLesson(unit, index);
   const now = list?.find(other => other.key === key);
   return now && alone(now);
 }
@@ -143,20 +160,77 @@ const missedSteps = () => Object.entries(progress.review).sort(([, a], [, b]) =>
   .map(([key, { due }]) => ({ due, now: findStep(key) })).filter(({ now }) => now);
 const dueSteps = () => missedSteps().filter(({ due }) => due <= today()).map(({ now }) => now);
 
-// Up to six exercises on one weak spot, from lessons already reached. Missed ones come first.
-function fixSteps(topic) {
+// Every exercise from the lessons you've reached.
+function reachedSteps() {
   const keys = [...progress.done, ...Object.keys(progress.review)];
-  const all = units.flatMap(unit => {
+  return units.flatMap(unit => {
     const reached = index => keys.some(key => key === lessonKey(unit, index) || key.startsWith(`${lessonKey(unit, index)}/`));
     const heard = index => keys.some(key => key === talkKey(unit, index) || key.startsWith(`${talkKey(unit, index)}/`));
     return [...unit.lessons.keys()].filter(reached).flatMap(index => fromLesson(unit, index))
       .concat([...unit.talks.keys()].filter(heard).flatMap(index => fromTalk(unit, index)));
-  }).filter(({ step, phrase }) => !['new', 'match'].includes(step.type)
-    && wordsOf(phrase.el).some(word => topic.words.includes(word)) && (step.type !== 'gap' || topic.words.includes(step.word)));
+  }).filter(({ step }) => !['new', 'match'].includes(step.type));
+}
+// Up to six exercises on one weak spot. Missed ones come first.
+function fixSteps(topic) {
+  const all = reachedSteps().filter(({ step, phrase }) => wordsOf(phrase.el).some(word => topic.words.includes(word)) && (step.type !== 'gap' || topic.words.includes(step.word)));
   const seen = new Set();
   return shuffle(all).sort((a, b) => (b.key in progress.review) - (a.key in progress.review))
     .filter(({ phrase }) => !seen.has(phrase.el) && seen.add(phrase.el)).slice(0, 6).map(alone);
 }
+// Four sentences to say aloud, the ones with the least certain words first.
+function speakSteps() {
+  const seen = new Set();
+  const unsure = ({ phrase }) => wordsOf(phrase.el).filter(word => strength(progress.words[word]) !== 'strong').length;
+  return shuffle(reachedSteps()).filter(({ phrase }) => wordsOf(phrase.el).length > 1 && !seen.has(phrase.el) && seen.add(phrase.el))
+    .sort((a, b) => unsure(b) - unsure(a)).slice(0, 4).map(now => ({ ...now, step: { type: 'say' } }));
+}
+
+// ---- The path and today's plan ----
+
+const path = unit => [
+  ...unit.lessons.flatMap(({ title, steps }, index) => [
+    ...[...unit.talks.entries()].filter(([, talk]) => talk.lesson === index).map(([i, talk]) => ({
+      key: talkKey(unit, i), icon: '🎧', title: `Listen and answer: ${talk.title}`,
+      amount: count(talk.items.length, 'question'), steps: () => fromTalk(unit, i) })),
+    { key: lessonKey(unit, index), icon: index + 1, title: `Practice: ${title}`,
+      amount: count(steps.length, 'exercise'), steps: () => fromLesson(unit, index) },
+  ]),
+  ...(unit.mission ? [{ key: missionKey(unit), icon: '☕', title: `Conversation: ${unit.mission.title}`,
+    amount: 'talk to the waiter', steps: () => fromMission(unit) }] : []),
+];
+
+function dailyPlan() {
+  if (progress.plan.day !== today()) progress.plan = { day: today(), done: [] };
+  const finished = id => progress.plan.done.includes(id);
+  const due = dueSteps().slice(0, 8);
+  const all = units.flatMap(path);
+  const fresh = all.find(({ key }) => !progress.done.includes(key));
+  const [spot] = weakSpots(units.flatMap(unit => unit.topics), progress.words);
+  const worst = [...all].sort((a, b) => (progress.scores[a.key] ?? 100) - (progress.scores[b.key] ?? 100))[0];
+  const learn = fresh ? { text: `Learn something new · ${fresh.title}`, key: fresh.key, steps: fresh.steps }
+    : spot && fixSteps(spot).length ? { text: `Fix a weak spot · ${spot.name}`, key: null, steps: () => fixSteps(spot) }
+      : { text: `Do one again · ${worst.title}`, key: worst.key, steps: worst.steps };
+  return [
+    { id: 'repeat', done: finished('repeat') || !due.length, key: null, steps: () => due,
+      text: due.length && !finished('repeat') ? `Repeat what you missed · ${count(due.length, 'exercise')}` : 'Repeat what you missed · all done' },
+    { id: 'learn', done: finished('learn'), ...learn, ...(finished('learn') ? { text: 'Learn something new' } : {}) },
+    { id: 'speak', done: finished('speak'), key: null, steps: speakSteps, text: 'Speak · 4 sentences aloud' },
+  ];
+}
+const nextPart = () => dailyPlan().find(({ done }) => !done);
+const startPart = ({ id, key, steps }) => begin(steps(), key, id);
+
+function showPlan() {
+  $('plan').hidden = !units.length;
+  if (!units.length) return;
+  const parts = dailyPlan(), next = nextPart();
+  $('parts').replaceChildren(...parts.map(({ done, text }) => make('li', { className: done ? 'done' : '' },
+    make('i', { textContent: done ? '✓' : '○', role: 'img', ariaLabel: done ? 'Done' : 'To do' }), make('span', { textContent: text }))));
+  $('start').hidden = !next;
+  $('start').textContent = progress.plan.done.length ? 'Continue today' : 'Start today';
+  $('all-done').hidden = Boolean(next);
+}
+$('start').onclick = () => startPart(nextPart());
 
 // ---- Screens ----
 
@@ -172,12 +246,10 @@ function showHome() {
   $('minutes').textContent = Math.floor(progress.days[today()] ?? 0);
   $('stats').hidden = $('open-report').hidden = !units.length;
   $('sounds').checked = progress.sounds;
-  const due = dueSteps().length;
-  $('review').hidden = !due;
-  $('review').textContent = `Practise ${count(due, 'missed exercise')}`;
+  showPlan();
 
   let open = true; // each one opens the next
-  const row = (key, icon, title, amount, steps) => {
+  const row = ({ key, icon, title, amount, steps }) => {
     const done = progress.done.includes(key), score = progress.scores[key];
     const state = done ? 'done' : open ? 'next' : 'locked';
     open = done;
@@ -190,18 +262,13 @@ function showHome() {
   };
   $('path').replaceChildren(...units.flatMap(unit => [
     make('h2', { textContent: unit.title }),
-    ...(unit.talks.length ? [] : [make('p', { className: 'note',
-      textContent: 'New: lessons where the teacher talks and you answer. Tap “Add lesson file” and choose greek-unit-1-audio.json.' })]),
-    ...unit.lessons.flatMap(({ title, steps }, index) => [
-      ...[...unit.talks.entries()].filter(([, talk]) => talk.lesson === index).map(([i, talk]) =>
-        row(talkKey(unit, i), '🎧', `Listen and answer: ${talk.title}`, count(talk.items.length, 'question'), () => fromTalk(unit, i))),
-      row(lessonKey(unit, index), index + 1, `Practice: ${title}`, count(steps.length, 'exercise'), () => fromLesson(unit, index)),
-    ]),
+    ...(unit.mission ? [] : [make('p', { className: 'note',
+      textContent: `New: a conversation with a waiter. Tap “Add lesson file” and choose ${FILE}.` })]),
+    ...path(unit).map(row),
   ]));
   if (!units.length) $('path').append(make('p', { className: 'note',
-    textContent: 'Welcome! Tap “Add lesson file”, then choose greek-unit-1-audio.json in the Greek folder in iCloud Drive.' }));
+    textContent: `Welcome! Tap “Add lesson file”, then choose ${FILE} in the Greek folder in iCloud Drive.` }));
 }
-$('review').onclick = () => begin(dueSteps(), null);
 $('sounds').onchange = event => { progress.sounds = event.target.checked; save(); };
 
 const SKILLS = [['understand', 'Understanding'], ['build', 'Building sentences'], ['speak', 'Speaking (your own marks)']];
@@ -221,7 +288,7 @@ function showReport() {
   const words = [...new Set(units.flatMap(unit => Object.keys(unit.words)))];
   const groups = { strong: [], learning: [], new: [] };
   for (const word of words) groups[strength(progress.words[word])].push(word);
-  const total = units.reduce((sum, unit) => sum + unit.lessons.length + unit.talks.length, 0);
+  const total = units.reduce((sum, unit) => sum + path(unit).length, 0);
   const done = progress.done.filter(key => units.some(unit => key.startsWith(`${unit.id}/`))).length;
 
   const days = lastDays(today(), 7), most = Math.max(10, ...days.map(day => progress.days[day] ?? 0));
@@ -290,7 +357,7 @@ $('file').onchange = async event => {
     try {
       unit = parseUnit(source);
       for (const talk of unit.talks) talk.audio = toBlob(talk.audio); // much lighter to open than text
-    } catch { throw new Error('That isn’t a lesson file. Choose greek-unit-1-audio.json.'); }
+    } catch { throw new Error(`That isn’t a lesson file. Choose ${FILE}.`); }
     await withUnits('readwrite', store => store.put(unit, unit.id));
     navigator.storage?.persist?.();
     await readUnits();
@@ -301,16 +368,17 @@ $('file').onchange = async event => {
   $('status').textContent = message;
 };
 async function readUnits() {
-  // Files added before audio lessons existed have no talks or topics.
-  units = (await withUnits('readonly', store => store.getAll())).map(unit => ({ talks: [], topics: [], ...unit }));
+  // Older files have no talks, topics or mission.
+  units = (await withUnits('readonly', store => store.getAll())).map(unit => ({ talks: [], topics: [], mission: null, ...unit }));
 }
 
 // ---- Doing a lesson ----
 
 let lesson = null;
 
-function begin(steps, key) {
-  lesson = { queue: [...steps], total: steps.length, passed: 0, asked: 0, right: 0, missed: new Map(), key, since: Date.now() };
+// `part` is set when this is part of today's plan.
+function begin(steps, key, part = null) {
+  lesson = { queue: [...steps], total: steps.length, passed: 0, asked: 0, right: 0, missed: new Map(), key, part, since: Date.now() };
   $('status').textContent = '';
   show('lesson');
   showStep();
@@ -340,7 +408,7 @@ function showStep() {
   $('progress').value = lesson.passed;
   window.scrollTo(0, 0);
   const [now] = lesson.queue;
-  if (!now?.talk) stopTape();
+  if (now?.step.type !== 'talk') stopTape();
   if (!now) return finish();
   SHOW[now.step.type](now, now.phrase);
 }
@@ -349,9 +417,10 @@ function next(ok) {
   countTime();
   save();
   const now = lesson.queue.shift();
-  if (ok || now.easier) lesson.passed++;
+  // A conversation moves on, whatever you said.
+  if (ok || now.easier || (now.step.type === 'turn' && lesson.key)) lesson.passed++;
   // Missed in a talk: hear the teacher again (the last 40 seconds at most), then get an easier question.
-  else if (now.talk) lesson.queue.unshift({ ...now, easier: true, from: Math.max(now.from, now.phrase.stop - 40) });
+  else if (now.step.type === 'talk') lesson.queue.unshift({ ...now, easier: true, from: Math.max(now.from, now.phrase.stop - 40) });
   else lesson.queue.push(now); // others come back at the end
   showStep();
 }
@@ -381,8 +450,8 @@ function settle(ok, { skill, blame = [], silent = false }) {
   // After a right answer the CD just carries on into the next explanation.
   answerSound(now, () => { if (ok) next(true); else tape.pause(); });
 }
-function answerSound({ talk, phrase }, then) {
-  if (talk) runTape(talk, phrase.reply, phrase.end, then); else play(phrase);
+function answerSound({ unit, talk, phrase }, then) {
+  if (talk) runTape(talk, phrase.reply, phrase.end, then); else play(spoken(unit, phrase));
 }
 
 // One answer from a list; `right` is the correct one.
@@ -415,7 +484,7 @@ const ANSWER = {
   build(now, phrase) {
     const { unit } = now, chosen = [];
     const answer = make('div', { id: 'answer', className: 'row tiles', ariaLabel: 'Your sentence', role: 'group' });
-    const bank = tiles(unit, now.lesson, phrase.el).map(word => {
+    const bank = tiles(unit, now.lesson, phrase.el, Math.random, phrase.waiter ? 4 : 2).map(word => {
       const button = greekButton(unit, word);
       button.onclick = () => { chosen.push({ word, button }); draw(); };
       return button;
@@ -429,10 +498,10 @@ const ANSWER = {
       for (const button of bank) button.classList.toggle('used', chosen.some(tile => tile.button === button));
       $('actions').firstChild.disabled = !chosen.length;
     }
-    body('Build it in Greek', english(phrase), answer, make('div', { className: 'row tiles' }, ...bank), ...askAgain(now));
+    body(...(phrase.waiter ? scene(now) : ['Build it in Greek', english(phrase)]), answer, make('div', { className: 'row tiles' }, ...bank), ...askAgain(now));
     actions(['Check', () => {
       const right = wordsOf(phrase.el), given = chosen.map(tile => tile.word);
-      const ok = given.join(' ') === right.join(' ');
+      const ok = isRight(given, phrase);
       for (const button of [...answer.children, ...bank]) button.disabled = true;
       for (const button of answer.children) button.classList.add(ok ? 'right' : 'wrong');
       settle(ok, { skill: 'build', blame: missedWords(right, given) });
@@ -460,7 +529,28 @@ const ANSWER = {
   },
 };
 
+// The conversation so far, and what to say next.
+const bubble = (unit, line, who) => make('div', { className: `bubble ${who}` }, greek(unit, line.el, ''));
+function scene({ unit, index, phrase }) {
+  const waiter = spoken(unit, phrase.waiter), { turns, scene: setting } = unit.mission;
+  const said = bubble(unit, phrase.waiter, 'waiter'), before = index && lesson.key ? turns[index - 1] : null;
+  said.hidden = hasSound(waiter);
+  const reveal = make('button', { textContent: 'Show text', hidden: !said.hidden,
+    onclick: () => { said.append(make('p', { textContent: phrase.waiter.en })); said.hidden = false; reveal.hidden = true; } });
+  const sounds = soundButtons(waiter);
+  sounds.append(reveal); // one row, so the words fit on the screen
+  return ['☕ The waiter speaks', ...(before ? [bubble(unit, before, 'you')] : [make('p', { className: 'dim', textContent: setting })]),
+    sounds, said,
+    make('p', { className: 'english', textContent: phrase.task }),
+    make('p', { className: 'dim', textContent: 'Say it aloud first, then build what you said.' })];
+}
+
 const SHOW = {
+  turn(now, phrase) {
+    ANSWER.build(now, phrase);
+    play(spoken(now.unit, phrase.waiter));
+  },
+
   talk(now, phrase) {
     const ask = () => { stopTape(); ANSWER[now.easier ? 'pick' : talkMode(now.talk.items, now.index)](now, phrase); };
     body(now.easier ? 'Listen once more' : 'Listen to the teacher',
@@ -541,21 +631,33 @@ const SHOW = {
 };
 
 function finish() {
-  const { key, right, asked, missed } = lesson;
+  const { key, right, asked, missed, part } = lesson;
+  const unit = units.find(other => missionKey(other) === key); // set for a conversation
+  const passed = !unit || right >= asked * .8;
+  if (part || (key && !progress.done.includes(key))) {
+    dailyPlan(); // starts a new day if it's past midnight
+    progress.plan.done.push(part ?? 'learn');
+  }
   if (key) {
-    if (!progress.done.includes(key)) progress.done.push(key);
+    if (passed && !progress.done.includes(key)) progress.done.push(key);
     if (asked) progress.scores[key] = Math.round(100 * right / asked);
   }
   save();
   const sentences = [...new Map([...missed.values()].map(now => [now.phrase.el, now])).values()];
-  body(key ? 'Lesson finished!' : 'Practice finished!',
+  const following = part && nextPart();
+  const lines = unit?.mission.turns.flatMap(turn => [[turn.waiter, 'waiter'], [turn, 'you']]);
+  body(unit ? (passed ? 'You ordered in Greek!' : 'Almost! Try it once more.') : key ? 'Lesson finished!' : 'Practice finished!',
     make('p', { className: 'greek', textContent: `${right} of ${asked} right first time` }),
     ...(sentences.length ? [
       make('p', { textContent: 'These need more practice. They come back tomorrow:' }),
       ...sentences.map(({ unit, phrase }) => make('div', { className: 'card' }, greek(unit, phrase.el, 'english'), make('p', { textContent: phrase.en }))),
     ] : [make('p', { textContent: 'Bravo! Μπράβο!' })]),
+    ...(unit ? [make('button', { textContent: '🔊 Hear the whole conversation', onclick: () => playAll(lines.map(([line]) => spoken(unit, line))) }),
+      ...lines.map(([line, who]) => bubble(unit, line, who))] : []),
     make('p', { className: 'note', textContent: `${Math.floor(progress.days[today()] ?? 0)} of 10 minutes today` }));
-  actions(['My progress', showReport, ''], ['Continue', showHome]);
+  if (part && !following) $('body').append(make('p', { className: 'note', textContent: 'That’s today’s plan finished. See you tomorrow!' }));
+  if (following) actions(['Stop here', showHome, ''], [{ learn: 'Next: learn', speak: 'Next: speak' }[following.id], () => startPart(following)]);
+  else actions(['My progress', showReport, ''], ['Continue', showHome]);
 }
 
 $('close').onclick = () => {
